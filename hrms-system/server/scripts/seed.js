@@ -7,19 +7,21 @@ async function seed() {
 
   try {
     const defaultPassword = await bcrypt.hash('bsc@2026', 10);
+    const adminPassword = await bcrypt.hash('Btplsmg@2026', 10);
 
     // 1. Seed Users
     const users = [
       ['hr@bsctextiles.com', defaultPassword, 'HR', 'HR Admin', true],
       ['manager@bsctextiles.com', defaultPassword, 'Manager', 'Store Manager', true],
-      ['admin@bsctextiles.com', defaultPassword, 'Admin', 'Admin', true]
+      ['admin@bsctextiles.com', adminPassword, 'Admin', 'Admin', true],
+      ['admin', adminPassword, 'Admin', 'System Admin', true]
     ];
 
     for (const u of users) {
       await db.query(
         `INSERT INTO users (username, password, role, full_name, active)
          VALUES (?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE full_name = VALUES(full_name)`,
+         ON DUPLICATE KEY UPDATE password = VALUES(password), full_name = VALUES(full_name)`,
         u
       );
     }

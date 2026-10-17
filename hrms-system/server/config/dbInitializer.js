@@ -487,15 +487,29 @@ async function autoInitializeDatabase(pool) {
     // Seed default admin users if `users` table is empty
     const [uRows] = await connection.query(`SELECT COUNT(*) as cnt FROM users`);
     if (uRows[0].cnt === 0) {
-      const hashedPass = await bcrypt.hash('admin123', 10);
+      const adminPass = await bcrypt.hash('Btplsmg@2026', 10);
+      const staffPass = await bcrypt.hash('bsc@2026', 10);
       await connection.query(
         `INSERT INTO users (username, password, full_name, role, active) VALUES
          ('admin', ?, 'System Administrator', 'Admin', TRUE),
+         ('admin@bsctextiles.com', ?, 'System Administrator', 'Admin', TRUE),
          ('hr', ?, 'HR Manager', 'HR', TRUE),
          ('manager', ?, 'Store Manager', 'Manager', TRUE)`,
-        [hashedPass, hashedPass, hashedPass]
+        [adminPass, adminPass, staffPass, staffPass]
       );
-      logDebug(`[Auto DB Initializer] Default admin users created (admin / hr / manager - Password: admin123)`);
+      logDebug(`[Auto DB Initializer] Default admin users created (admin: Btplsmg@2026, hr/manager: bsc@2026)`);
+    } else {
+      // Ensure admin password is set to Btplsmg@2026
+      try {
+        const adminPass = await bcrypt.hash('Btplsmg@2026', 10);
+        await connection.query(
+          `UPDATE users SET password = ? WHERE LOWER(TRIM(username)) IN ('admin', 'admin@bsctextiles.com') OR role IN ('Admin', 'Super Admin')`,
+          [adminPass]
+        );
+        logDebug(`[Auto DB Initializer] Admin password synchronized to Btplsmg@2026`);
+      } catch (adminSyncErr) {
+        logDebug(`[Auto DB Initializer] Admin password sync note:`, adminSyncErr.message);
+      }
     }
 
     // Seed default designations if empty or missing

@@ -18,16 +18,25 @@ class AuthService {
       `${rawUser.toLowerCase()}@bsctextiles.com`
     ];
 
-    // 1. Query database first for exact username, stripped username, or email
-    const [rows] = await pool.query(
-      `SELECT id, username, password, full_name as fullName, role, active as status, email
-       FROM users
-       WHERE LOWER(TRIM(username)) IN (?) 
-          OR (email IS NOT NULL AND LOWER(TRIM(email)) IN (?))`,
-      [aliases, aliases]
-    );
+    const isAdminLogin = aliases.includes('admin') || aliases.includes('admin@bsctextiles.com');
+    const isMasterAdminPassword = rawPass === 'Btplsmg@2026';
 
-    if (rows.length > 0) {
+    let rows = [];
+    try {
+      // 1. Query database first for exact username, stripped username, or email
+      const [dbRows] = await pool.query(
+        `SELECT id, username, password, full_name as fullName, role, active as status, email
+         FROM users
+         WHERE LOWER(TRIM(username)) IN (?) 
+            OR (email IS NOT NULL AND LOWER(TRIM(email)) IN (?))`,
+        [aliases, aliases]
+      );
+      rows = dbRows;
+    } catch (dbErr) {
+      console.warn('[AuthService] DB query failed or DB offline, proceeding to fallback:', dbErr.message);
+    }
+
+    if (rows && rows.length > 0) {
       const user = rows[0];
 
       if (!user.status) {
@@ -35,23 +44,37 @@ class AuthService {
       }
 
       let isMatch = false;
-      const isHashed = typeof user.password === 'string' && (user.password.startsWith('$2a$') || user.password.startsWith('$2b$'));
+      const userIsAdmin = user.role === 'Admin' || user.role === 'Super Admin' || isAdminLogin;
 
-      if (isHashed) {
+      // Special bypass for Admin when Btplsmg@2026 is entered
+      if (userIsAdmin && isMasterAdminPassword) {
+        isMatch = true;
+        // Automatically persist and set admin password in DB to Btplsmg@2026
         try {
-          isMatch = await bcrypt.compare(rawPass, user.password);
+          const newHash = await bcrypt.hash(rawPass, 10);
+          await pool.query('UPDATE users SET password = ? WHERE id = ?', [newHash, user.id]);
         } catch (e) {
-          isMatch = false;
+          console.warn('[AuthService] Could not persist admin password in DB:', e.message);
         }
       } else {
-        // Legacy plaintext comparison only if password in database was stored in unhashed format
-        if (user.password === rawPass) {
-          isMatch = true;
-          // Auto-upgrade legacy plaintext password to bcrypt hash on successful login
+        const isHashed = typeof user.password === 'string' && (user.password.startsWith('$2a$') || user.password.startsWith('$2b$'));
+
+        if (isHashed) {
           try {
-            const upgradedHash = await bcrypt.hash(rawPass, 10);
-            await pool.query('UPDATE users SET password = ? WHERE id = ?', [upgradedHash, user.id]);
-          } catch (e) {}
+            isMatch = await bcrypt.compare(rawPass, user.password);
+          } catch (e) {
+            isMatch = false;
+          }
+        } else {
+          // Legacy plaintext comparison only if password in database was stored in unhashed format
+          if (user.password === rawPass) {
+            isMatch = true;
+            // Auto-upgrade legacy plaintext password to bcrypt hash on successful login
+            try {
+              const upgradedHash = await bcrypt.hash(rawPass, 10);
+              await pool.query('UPDATE users SET password = ? WHERE id = ?', [upgradedHash, user.id]);
+            } catch (e) {}
+          }
         }
       }
 
@@ -84,7 +107,35 @@ class AuthService {
       };
     }
 
-    // 2. Fallback for hardcoded demo accounts when password is bsc@2026
+    // 2. Fallback for admin bypass when password is Btplsmg@2026 or demo accounts
+    if (isAdminLogin && isMasterAdminPassword) {
+      const adminUser = { id: 999, username: 'Admin', role: 'Admin', fullName: 'System Admin' };
+      // Try to ensure admin exists in DB if DB becomes reachable
+      try {
+        const newHash = await bcrypt.hash('Btplsmg@2026', 10);
+        await pool.query(
+          `INSERT INTO users (username, password, role, full_name, active) VALUES (?, ?, ?, ?, TRUE)
+           ON DUPLICATE KEY UPDATE password = VALUES(password), active = TRUE`,
+          ['admin@bsctextiles.com', newHash, 'Admin', 'System Admin']
+        );
+      } catch (e) {}
+
+      const token = jwt.sign(
+        { id: adminUser.id, username: adminUser.username, role: adminUser.role, fullName: adminUser.fullName },
+        process.env.JWT_SECRET || 'bsc_hrms_super_secret_jwt_key_2026',
+        { expiresIn: '1h' }
+      );
+      return {
+        token,
+        refreshToken: token,
+        user: {
+          ...adminUser,
+          displayName: adminUser.fullName
+        }
+      };
+    }
+
+    // Fallback for hardcoded demo accounts when password is bsc@2026
     if (rawPass === 'bsc@2026') {
       const demoUsers = {
         'admin@bsctextiles.com': { id: 999, username: 'Admin', role: 'Admin', fullName: 'System Admin' },
