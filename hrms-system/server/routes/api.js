@@ -16,6 +16,7 @@ const joiningCallDeskController = require('../controllers/joiningCallDeskControl
 const workforceAnalyticsController = require('../controllers/workforceAnalyticsController');
 const dojPlanningController = require('../controllers/dojPlanningController');
 const batchPlanController = require('../controllers/batchPlanController');
+const shiftController = require('../controllers/shiftController');
 
 // ── Auth Routes ──────────────────────────────────────────────
 router.post('/auth/login', authController.login);
@@ -130,6 +131,17 @@ router.delete('/settings/questions', authenticate, authorize('Admin', 'Super Adm
 router.post('/settings/questions/delete', authenticate, authorize('Admin', 'Super Admin'), settingsController.deleteInterviewQuestion);
 router.post('/settings/change-employee-number', authenticate, authorize('Admin', 'Super Admin'), settingsController.changeEmployeeNumber);
 router.post('/settings/bulk-change-employee-number', authenticate, authorize('Admin', 'Super Admin'), settingsController.bulkChangeEmployeeNumber);
+
+// ── Shift Management & Shift Assigner Routes ──────────────────
+router.get('/shifts', shiftController.getShifts);
+router.post('/shifts', authenticate, authorize('Admin', 'Super Admin'), shiftController.addShift);
+router.put('/shifts/:id', authenticate, authorize('Admin', 'Super Admin'), shiftController.updateShift);
+router.delete('/shifts/:id', authenticate, authorize('Admin', 'Super Admin'), shiftController.deleteShift);
+
+router.get('/shift-assigner/employees', shiftController.getShiftAssignerEmployees);
+router.post('/shift-assigner/assign', authenticate, shiftController.assignShift);
+router.post('/shift-assigner/bulk-assign', authenticate, shiftController.bulkAssignShift);
+router.post('/shift-assigner/remove', authenticate, shiftController.removeShift);
 
 // ── Broadcast Routes ─────────────────────────────────────────
 router.get('/broadcasts', broadcastController.getBroadcasts);

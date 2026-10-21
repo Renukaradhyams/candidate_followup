@@ -458,6 +458,10 @@ async function autoInitializeDatabase(pool) {
       "ALTER TABLE candidates ADD COLUMN documents_checklist_json TEXT NULL",
       "ALTER TABLE candidates ADD COLUMN greythr_synced BOOLEAN DEFAULT FALSE",
       "ALTER TABLE candidates ADD COLUMN greythr_ready TINYINT(1) DEFAULT 0",
+      "ALTER TABLE candidates ADD COLUMN previous_app_no VARCHAR(100) NULL",
+      "ALTER TABLE candidates ADD COLUMN assigned_shift VARCHAR(50) NULL",
+      "ALTER TABLE employees ADD COLUMN previous_app_no VARCHAR(100) NULL",
+      "ALTER TABLE employees ADD COLUMN shift VARCHAR(50) NULL",
       
       "ALTER TABLE users ADD COLUMN email VARCHAR(150) NULL",
       "ALTER TABLE users ADD COLUMN phone VARCHAR(20) NULL",
@@ -795,6 +799,82 @@ async function autoInitializeDatabase(pool) {
       logDebug(`[Auto DB Initializer] Verified BSC Batch Plan database tables and attendance system`);
     } catch (e) {
       logDebug(`[Auto DB Initializer Warning for Batch Plan]:`, e.message);
+    }
+
+    // ------------------
+    // Shifts & Shift Assigner Tables Initialization (Non-Breaking)
+    // ------------------
+    try {
+      await connection.query(`
+        CREATE TABLE IF NOT EXISTS shifts (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          shift_code VARCHAR(50) NOT NULL UNIQUE,
+          shift_name VARCHAR(150) NOT NULL,
+          shift_timings VARCHAR(100) NOT NULL,
+          description TEXT NULL,
+          active BOOLEAN DEFAULT TRUE,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+
+      await connection.query(`
+        CREATE TABLE IF NOT EXISTS employee_shifts (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          app_no VARCHAR(50) NOT NULL UNIQUE,
+          employee_name VARCHAR(255) NOT NULL,
+          shift_code VARCHAR(50) NOT NULL,
+          shift_timings VARCHAR(100) NULL,
+          department VARCHAR(150) NULL,
+          section VARCHAR(150) NULL,
+          assigned_by VARCHAR(150) NULL,
+          notes TEXT NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          INDEX idx_es_app_no (app_no),
+          INDEX idx_es_shift (shift_code)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+
+      // Seed initial sample shifts if shifts table is empty
+      const [shiftRows] = await connection.query(`SELECT COUNT(*) as cnt FROM shifts`);
+      if (shiftRows[0].cnt === 0) {
+        const initialShifts = [
+          ['MEN1', "Men's Floor Morning Shift", '10:00 to 21:00', "Men's Department full retail day shift (10:00 AM to 9:00 PM)"],
+          ['MEN2', "Men's Floor Mid Shift", '11:00 to 22:00', "Men's Department closing retail shift (11:00 AM to 10:00 PM)"],
+          ['LAD1', "Ladies Floor Morning Shift", '10:00 to 21:00', "Ladies Department regular floor shift (10:00 AM to 9:00 PM)"],
+          ['FS1', 'First Floor Saree Shift', '09:30 to 20:30', 'First floor silk & designer saree counter shift (9:30 AM to 8:30 PM)'],
+          ['GEN', 'General Operations Shift', '10:00 to 20:00', 'General showroom staff standard shift (10:00 AM to 8:00 PM)']
+        ];
+
+        for (const [code, name, timings, desc] of initialShifts) {
+          await connection.query(
+            `INSERT INTO shifts (shift_code, shift_name, shift_timings, description, active) VALUES (?, ?, ?, ?, TRUE)`,
+            [code, name, timings, desc]
+          );
+        }
+        logDebug(`[Auto DB Initializer] Seeded BSC initial shifts (MEN1, MEN2, LAD1, FS1, GEN)`);
+      }
+
+      // Add default page visibility for shift_assigner
+      const shiftVisibility = [
+        ['HR_shift_assigner', 'HR', 'shift_assigner', true],
+        ['Manager_shift_assigner', 'Manager', 'shift_assigner', true],
+        ['Admin_shift_assigner', 'Admin', 'shift_assigner', true],
+        ['Super Admin_shift_assigner', 'Super Admin', 'shift_assigner', true]
+      ];
+      for (const [key, role, page, allowed] of shiftVisibility) {
+        await connection.query(
+          `INSERT INTO page_visibility (role_page_key, role, page_key, allowed)
+           VALUES (?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE allowed = allowed`,
+          [key, role, page, allowed ? 1 : 0]
+        );
+      }
+
+      logDebug(`[Auto DB Initializer] Verified Shifts and Employee Shifts tables`);
+    } catch (e) {
+      logDebug(`[Auto DB Initializer Warning for Shifts]:`, e.message);
     }
 
     // ------------------

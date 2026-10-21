@@ -26,6 +26,7 @@ const WorkforceAnalytics = lazy(() => import('./pages/WorkforceAnalytics'));
 const DOJPlanning = lazy(() => import('./pages/DOJPlanning'));
 const BatchPlan = lazy(() => import('./pages/BatchPlan'));
 const BatchAttendance = lazy(() => import('./pages/BatchAttendance'));
+const ShiftAssigner = lazy(() => import('./pages/ShiftAssigner'));
 import QuickActionCenter from './components/ui/QuickActionCenter';
 import PWAController from './components/PWAController';
 
@@ -94,6 +95,8 @@ export default function App() {
           <Route path="/pre-onboarding" element={<EmployeeMasterEditor />} />
           <Route path="/joined-store" element={<JoinedStoreEmployees />} />
           <Route path="/joined-store.html" element={<Navigate to="/joined-store" replace />} />
+          <Route path="/shift-assigner" element={<ShiftAssigner />} />
+          <Route path="/shift-assigner.html" element={<Navigate to="/shift-assigner" replace />} />
           <Route path="/department-hiring" element={<DepartmentHiring />} />
           <Route path="/department-hiring.html" element={<Navigate to="/department-hiring" replace />} />
           <Route path="/section-allocation" element={<SectionAllocation />} />

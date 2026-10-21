@@ -308,13 +308,15 @@ const changeEmployeeNumber = async (req, res) => {
 
     // Check if oldAppNo exists
     const [candRows] = await db.query(
-      `SELECT id, app_no, name FROM candidates WHERE TRIM(app_no) = ?`,
+      `SELECT id, app_no, name, previous_app_no FROM candidates WHERE TRIM(app_no) = ?`,
       [cleanOld]
     );
     if (!candRows || candRows.length === 0) {
       return errorRes(res, `Existing employee number "${cleanOld}" was not found`, [], 404);
     }
     const candName = candRows[0].name;
+    const existingPrev = String(candRows[0].previous_app_no || '').trim();
+    const updatedPrev = existingPrev ? `${existingPrev}, ${cleanOld}` : cleanOld;
 
     // Check if newAppNo already exists
     const [existingRows] = await db.query(
@@ -330,11 +332,26 @@ const changeEmployeeNumber = async (req, res) => {
       await connection.beginTransaction();
       await connection.query('SET FOREIGN_KEY_CHECKS = 0');
 
+      // Update candidates with new app_no and previous_app_no
+      try {
+        await connection.query(
+          `UPDATE candidates SET app_no = ?, previous_app_no = ? WHERE TRIM(app_no) = ?`,
+          [cleanNew, updatedPrev, cleanOld]
+        );
+      } catch (err) {}
+
+      // Update employees with new app_no and previous_app_no
+      try {
+        await connection.query(
+          `UPDATE employees SET app_no = ?, previous_app_no = ? WHERE TRIM(app_no) = ?`,
+          [cleanNew, updatedPrev, cleanOld]
+        );
+      } catch (err) {}
+
       const updateTables = [
-        { table: 'candidates', col: 'app_no' },
-        { table: 'employees', col: 'app_no' },
         { table: 'selection_offers', col: 'app_no' },
         { table: 'section_allocations', col: 'app_no' },
+        { table: 'employee_shifts', col: 'app_no' },
         { table: 'joining_call_desk', col: 'app_no' },
         { table: 'joining_call_history', col: 'app_no' },
         { table: 'interview_schedules', col: 'app_no' },
@@ -417,7 +434,7 @@ const bulkChangeEmployeeNumber = async (req, res) => {
 
       // Check old exists
       const [candRows] = await db.query(
-        `SELECT id, app_no, name FROM candidates WHERE TRIM(app_no) = ?`,
+        `SELECT id, app_no, name, previous_app_no FROM candidates WHERE TRIM(app_no) = ?`,
         [cleanOld]
       );
       if (!candRows || candRows.length === 0) {
@@ -426,6 +443,8 @@ const bulkChangeEmployeeNumber = async (req, res) => {
         continue;
       }
       const candName = candRows[0].name;
+      const existingPrev = String(candRows[0].previous_app_no || '').trim();
+      const updatedPrev = existingPrev ? `${existingPrev}, ${cleanOld}` : cleanOld;
 
       // Check new does not exist
       const [existingRows] = await db.query(
@@ -443,11 +462,26 @@ const bulkChangeEmployeeNumber = async (req, res) => {
         await connection.beginTransaction();
         await connection.query('SET FOREIGN_KEY_CHECKS = 0');
 
+        // Update candidates with new app_no and previous_app_no
+        try {
+          await connection.query(
+            `UPDATE candidates SET app_no = ?, previous_app_no = ? WHERE TRIM(app_no) = ?`,
+            [cleanNew, updatedPrev, cleanOld]
+          );
+        } catch (e) {}
+
+        // Update employees with new app_no and previous_app_no
+        try {
+          await connection.query(
+            `UPDATE employees SET app_no = ?, previous_app_no = ? WHERE TRIM(app_no) = ?`,
+            [cleanNew, updatedPrev, cleanOld]
+          );
+        } catch (e) {}
+
         const updateTables = [
-          { table: 'candidates', col: 'app_no' },
-          { table: 'employees', col: 'app_no' },
           { table: 'selection_offers', col: 'app_no' },
           { table: 'section_allocations', col: 'app_no' },
+          { table: 'employee_shifts', col: 'app_no' },
           { table: 'joining_call_desk', col: 'app_no' },
           { table: 'joining_call_history', col: 'app_no' },
           { table: 'interview_schedules', col: 'app_no' },

@@ -389,6 +389,28 @@ export const API = {
   async saveSectionAllocation(payload: any) { return apiFetch('/section-allocations', { method: 'POST', body: JSON.stringify(payload) }); },
   async bulkSaveSectionAllocation(payload: any) { return apiFetch('/section-allocations/bulk', { method: 'POST', body: JSON.stringify(payload) }); },
 
+  // Shifts Master & Shift Assigner
+  async getShifts() { return apiFetch('/shifts'); },
+  async addShift(payload: { shiftCode: string; shiftName: string; shiftTimings: string; description?: string }) {
+    return apiFetch('/shifts', { method: 'POST', body: JSON.stringify(payload) });
+  },
+  async updateShift(id: number | string, payload: any) {
+    return apiFetch(`/shifts/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+  },
+  async deleteShift(id: number | string) {
+    return apiFetch(`/shifts/${id}`, { method: 'DELETE' });
+  },
+  async getShiftAssignerEmployees() { return apiFetch('/shift-assigner/employees'); },
+  async assignShift(payload: { appNo: string; employeeName?: string; shiftCode: string; shiftTimings?: string; department?: string; section?: string; assignedBy?: string }) {
+    return apiFetch('/shift-assigner/assign', { method: 'POST', body: JSON.stringify(payload) });
+  },
+  async bulkAssignShift(payload: { employees: Array<{ appNo: string; name?: string; department?: string; section?: string }>; shiftCode: string; shiftTimings?: string; assignedBy?: string }) {
+    return apiFetch('/shift-assigner/bulk-assign', { method: 'POST', body: JSON.stringify(payload) });
+  },
+  async removeShift(payload: { appNos?: string[]; appNo?: string }) {
+    return apiFetch('/shift-assigner/remove', { method: 'POST', body: JSON.stringify(payload) });
+  },
+
   // Department Sections CRUD
   async getDepartmentSections() { return apiFetch('/dept-hiring/sections'); },
   async addDepartmentSection(payload: any) { return apiFetch('/dept-hiring/sections/add', { method: 'POST', body: JSON.stringify(payload) }); },

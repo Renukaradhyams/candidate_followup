@@ -6,7 +6,8 @@ import ToastContainer, { showToast } from '../components/Toast';
 import { API, Auth, UserSession } from '../services/api';
 import { 
   Settings, Users, Eye, EyeOff, HelpCircle, Tag, Plus, Trash2, Key, Shield, Check, X, RefreshCw,
-  ArrowRightLeft, ArrowRight, Upload, Download, FileSpreadsheet, AlertCircle, CheckCircle2, Search, Info, Hash
+  ArrowRightLeft, ArrowRight, Upload, Download, FileSpreadsheet, AlertCircle, CheckCircle2, Search, Info, Hash,
+  Clock, Edit3, Calendar
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
@@ -14,7 +15,17 @@ export default function SettingsPage() {
   const navigate = useNavigate();
   const [session, setSession] = useState<UserSession | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<'users' | 'emp_numbers' | 'visibility' | 'questions' | 'roles'>('users');
+  const [activeTab, setActiveTab] = useState<'users' | 'emp_numbers' | 'shifts' | 'visibility' | 'questions' | 'roles'>('users');
+
+  // Shifts Master State
+  const [shifts, setShifts] = useState<any[]>([]);
+  const [newShiftCode, setNewShiftCode] = useState('');
+  const [newShiftName, setNewShiftName] = useState('');
+  const [newShiftTimings, setNewShiftTimings] = useState('');
+  const [newShiftDesc, setNewShiftDesc] = useState('');
+  const [loadingShifts, setLoadingShifts] = useState(false);
+  const [editShiftModal, setEditShiftModal] = useState<{ open: boolean; shift: any | null }>({ open: false, shift: null });
+  const [editShiftForm, setEditShiftForm] = useState({ shiftCode: '', shiftName: '', shiftTimings: '', description: '', active: true });
 
   // Change Employee Number State
   const [singleOldNo, setSingleOldNo] = useState('');
@@ -68,17 +79,19 @@ export default function SettingsPage() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [uData, pData, qData, dData] = await Promise.all([
+      const [uData, pData, qData, dData, sData] = await Promise.all([
         API.getUsers(),
         API.getPageSettings(),
         API.call('getAllInterviewQuestions'),
-        API.getDesignations()
+        API.getDesignations(),
+        API.getShifts()
       ]);
 
       if (uData && uData.users) setUsers(uData.users);
       if (pData) setPageSettings(pData);
       if (qData && qData.questions) setQuestions(qData.questions);
       if (dData && dData.designations) setDesignations(dData.designations);
+      if (sData && sData.shifts) setShifts(sData.shifts);
     } catch (err: any) {
       showToast('Error loading settings', 'error');
     }
@@ -461,9 +474,100 @@ export default function SettingsPage() {
     }
   };
 
+  // ── Shifts Master Handlers ──
+  const handleLoadShifts = async () => {
+    try {
+      setLoadingShifts(true);
+      const res = await API.getShifts();
+      if (res && res.shifts) {
+        setShifts(res.shifts);
+      }
+    } catch (e: any) {
+      showToast('Failed to load shifts: ' + e.message, 'error');
+    } finally {
+      setLoadingShifts(false);
+    }
+  };
+
+  const handleAddShift = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!newShiftCode.trim() || !newShiftTimings.trim()) {
+      showToast('Shift Code (e.g. MEN1) and Timings (e.g. 10:00 to 21:00) are required', 'error');
+      return;
+    }
+    try {
+      setLoadingShifts(true);
+      const res = await API.addShift({
+        shiftCode: newShiftCode.trim(),
+        shiftName: newShiftName.trim() || newShiftCode.trim(),
+        shiftTimings: newShiftTimings.trim(),
+        description: newShiftDesc.trim()
+      });
+      if (res && res.success) {
+        showToast(res.message || `Shift ${newShiftCode.toUpperCase()} added successfully! 🎉`, 'success');
+        setNewShiftCode('');
+        setNewShiftName('');
+        setNewShiftTimings('');
+        setNewShiftDesc('');
+        handleLoadShifts();
+      } else {
+        showToast(res?.message || res?.error || 'Failed to add shift', 'error');
+      }
+    } catch (err: any) {
+      showToast('Error: ' + (err.message || 'Failed to add shift'), 'error');
+    } finally {
+      setLoadingShifts(false);
+    }
+  };
+
+  const handleDeleteShift = async (id: number | string, code: string) => {
+    if (!window.confirm(`Are you sure you want to delete shift "${code}"?`)) return;
+    try {
+      const res = await API.deleteShift(id);
+      if (res && res.success) {
+        showToast(`Shift ${code} deleted`, 'success');
+        handleLoadShifts();
+      } else {
+        showToast(res?.message || 'Failed to delete shift', 'error');
+      }
+    } catch (err: any) {
+      showToast('Error: ' + err.message, 'error');
+    }
+  };
+
+  const handleToggleShiftActive = async (s: any) => {
+    try {
+      const res = await API.updateShift(s.id, { active: !s.active });
+      if (res && res.success) {
+        showToast(`Shift ${s.shift_code} ${s.active ? 'deactivated' : 'activated'}`, 'success');
+        handleLoadShifts();
+      }
+    } catch (err: any) {
+      showToast('Error updating shift: ' + err.message, 'error');
+    }
+  };
+
+  const handleSaveEditShift = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!editShiftModal.shift) return;
+    try {
+      const res = await API.updateShift(editShiftModal.shift.id, editShiftForm);
+      if (res && res.success) {
+        showToast(`Shift ${editShiftForm.shiftCode} updated successfully!`, 'success');
+        setEditShiftModal({ open: false, shift: null });
+        handleLoadShifts();
+      } else {
+        showToast(res?.message || 'Failed to update shift', 'error');
+      }
+    } catch (err: any) {
+      showToast('Error: ' + err.message, 'error');
+    }
+  };
+
   const tabs = [
     { key: 'users', label: 'User Accounts & Access', icon: Users },
     { key: 'emp_numbers', label: 'Change Employee Number', icon: ArrowRightLeft },
+    { key: 'shifts', label: 'Manage Shifts', icon: Clock },
     { key: 'visibility', label: 'Page Visibility Matrix', icon: Eye },
     { key: 'questions', label: 'Interview Question Bank', icon: HelpCircle },
     { key: 'roles', label: 'Designations Master', icon: Tag }
@@ -1170,8 +1274,367 @@ export default function SettingsPage() {
               </div>
             </div>
           )}
+
+          {/* TAB: SHIFTS MASTER */}
+          {activeTab === 'shifts' && (
+            <div className="space-y-6 animate-fade-in">
+              {/* Informational Hero Banner */}
+              <div className="card-glass p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-l-4 border-l-[#C9952A]">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="p-1.5 rounded-lg bg-[#C9952A]/15 text-[#C9952A]">
+                      <Clock className="w-5 h-5" />
+                    </span>
+                    <h3 className="font-extrabold text-[#1E2D4E] text-base">
+                      Store Work Shifts &amp; Duty Hours Master
+                    </h3>
+                  </div>
+                  <p className="text-xs text-[#666666]">
+                    Configure store operational shifts (e.g. <strong>MEN1</strong> = 10:00 to 9:00 shift). Once added here, these shifts can be allocated to joined store directory employees in the <strong>Shift Assigner</strong>.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => navigate('/shift-assigner')}
+                    className="btn-primary text-xs flex items-center gap-1.5 shadow-md cursor-pointer whitespace-nowrap"
+                  >
+                    <span>Open Shift Assigner</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Add New Shift Card */}
+              <div className="card-glass p-6 space-y-4">
+                <div className="flex items-center justify-between border-b border-[#e2dfd7] pb-3">
+                  <h3 className="font-extrabold text-[#1E2D4E] text-sm uppercase tracking-wider flex items-center gap-2">
+                    <Plus className="w-4 h-4 text-[#C9952A]" />
+                    <span>Create New Store Shift</span>
+                  </h3>
+                  <span className="text-[11px] font-semibold text-[#777]">e.g. MEN1 (10:00 to 9:00)</span>
+                </div>
+
+                <form onSubmit={handleAddShift} className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                    <div>
+                      <label className="block text-[11px] font-black uppercase tracking-wider text-[#1E2D4E] mb-1">
+                        Shift Code *
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. MEN1, LAD1, FS1"
+                        value={newShiftCode}
+                        onChange={(e) => setNewShiftCode(e.target.value.toUpperCase())}
+                        className="input-modern font-mono font-bold text-[#1E2D4E] uppercase"
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-black uppercase tracking-wider text-[#1E2D4E] mb-1">
+                        Shift Timings *
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. 10:00 to 21:00 (10:00 to 9:00)"
+                        value={newShiftTimings}
+                        onChange={(e) => setNewShiftTimings(e.target.value)}
+                        className="input-modern font-mono font-semibold"
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-black uppercase tracking-wider text-[#1E2D4E] mb-1">
+                        Shift Name / Department
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Men's Department Full-Day Shift"
+                        value={newShiftName}
+                        onChange={(e) => setNewShiftName(e.target.value)}
+                        className="input-modern"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-black uppercase tracking-wider text-[#1E2D4E] mb-1">
+                        Description / Notes
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Showroom regular floor timing"
+                        value={newShiftDesc}
+                        onChange={(e) => setNewShiftDesc(e.target.value)}
+                        className="input-modern"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Quick Preset Buttons */}
+                  <div className="pt-2 flex flex-wrap items-center gap-2 text-xs">
+                    <span className="text-[11px] font-bold text-[#777]">Quick Presets:</span>
+                    {[
+                      { code: 'MEN1', timings: '10:00 to 21:00', name: "Men's Floor Morning-to-Night" },
+                      { code: 'MEN2', timings: '11:00 to 22:00', name: "Men's Floor Mid Shift" },
+                      { code: 'LAD1', timings: '10:00 to 21:00', name: "Ladies Floor Full Shift" },
+                      { code: 'FS1', timings: '09:30 to 20:30', name: "First Floor Silk Saree Shift" },
+                      { code: 'GEN', timings: '10:00 to 20:00', name: "Showroom General Floor Shift" }
+                    ].map(preset => (
+                      <button
+                        key={preset.code}
+                        type="button"
+                        onClick={() => {
+                          setNewShiftCode(preset.code);
+                          setNewShiftTimings(preset.timings);
+                          setNewShiftName(preset.name);
+                          setNewShiftDesc(`Standard BSC store timing (${preset.timings})`);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-[#F9F7F4] border border-[#e2dfd7] hover:border-[#C9952A] hover:bg-white text-[11px] font-bold text-[#1E2D4E] transition-all cursor-pointer"
+                      >
+                        + {preset.code} ({preset.timings})
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center justify-end pt-2 border-t border-[#e2dfd7]">
+                    <button
+                      type="submit"
+                      disabled={loadingShifts || !newShiftCode.trim() || !newShiftTimings.trim()}
+                      className="btn-primary text-xs flex items-center gap-1.5 shadow-md disabled:opacity-50 cursor-pointer"
+                    >
+                      {loadingShifts ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+                      <span>Add Shift to System</span>
+                    </button>
+                  </div>
+                </form>
+              </div>
+
+              {/* Configured Shifts List */}
+              <div className="card-glass p-6 space-y-4">
+                <div className="flex items-center justify-between border-b border-[#e2dfd7] pb-3">
+                  <div className="flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-[#C9952A]" />
+                    <h3 className="font-extrabold text-[#1E2D4E] text-sm uppercase tracking-wider">
+                      Configured Showroom Shifts ({shifts.length})
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleLoadShifts}
+                    className="p-1.5 rounded-lg border border-[#e2dfd7] bg-white text-[#555] hover:text-[#1E2D4E] hover:bg-[#F9F7F4] transition-colors"
+                    title="Refresh Shifts"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${loadingShifts ? 'animate-spin' : ''}`} />
+                  </button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-[#1E2D4E] text-white text-[11px] font-black uppercase">
+                      <tr>
+                        <th className="py-3 px-3.5 w-12 text-center">#</th>
+                        <th className="py-3 px-4">Shift Code</th>
+                        <th className="py-3 px-4">Shift Timings</th>
+                        <th className="py-3 px-4">Shift Name</th>
+                        <th className="py-3 px-4">Description</th>
+                        <th className="py-3 px-4 text-center">Status</th>
+                        <th className="py-3 px-4 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#e2dfd7] bg-white">
+                      {shifts.map((s, idx) => (
+                        <tr key={s.id || idx} className="hover:bg-[#F9F7F4] transition-colors">
+                          <td className="py-3 px-3.5 text-center text-[#777] font-mono text-[11px]">{idx + 1}</td>
+                          <td className="py-3 px-4">
+                            <span className="font-mono font-black text-xs px-2.5 py-1 rounded-lg bg-[#C9952A]/15 text-[#8A6313] border border-[#C9952A]/30">
+                              {s.shift_code}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4">
+                            <span className="font-mono font-bold text-xs text-[#1E2D4E] inline-flex items-center gap-1.5 bg-[#F9F7F4] px-2.5 py-1 rounded-lg border border-[#e2dfd7]">
+                              <Clock className="w-3.5 h-3.5 text-[#C9952A]" />
+                              {s.shift_timings}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 font-bold text-[#1E2D4E]">
+                            {s.shift_name || s.shift_code}
+                          </td>
+                          <td className="py-3 px-4 text-[#666]">
+                            {s.description || '—'}
+                          </td>
+                          <td className="py-3 px-4 text-center">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleShiftActive(s)}
+                              className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold cursor-pointer transition-all ${
+                                s.active
+                                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                                  : 'bg-slate-100 text-slate-600 border border-slate-300'
+                              }`}
+                              title="Click to toggle active state"
+                            >
+                              {s.active ? 'Active' : 'Inactive'}
+                            </button>
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditShiftForm({
+                                    shiftCode: s.shift_code,
+                                    shiftName: s.shift_name || '',
+                                    shiftTimings: s.shift_timings || '',
+                                    description: s.description || '',
+                                    active: Boolean(s.active)
+                                  });
+                                  setEditShiftModal({ open: true, shift: s });
+                                }}
+                                className="p-1.5 rounded-lg border border-[#e2dfd7] bg-white text-[#1E2D4E] hover:border-[#C9952A] hover:bg-amber-50/50 transition-colors cursor-pointer"
+                                title="Edit Shift"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteShift(s.id, s.shift_code)}
+                                className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                title="Delete Shift"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                      {shifts.length === 0 && (
+                        <tr>
+                          <td colSpan={7} className="py-12 text-center text-xs text-[#888] font-semibold">
+                            No shifts configured yet. Use the form above to add your first shift.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
         </main>
       </div>
+
+      {/* ── Edit Shift Modal ── */}
+      {editShiftModal.open && editShiftModal.shift && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in"
+          onClick={(e) => { if (e.target === e.currentTarget) setEditShiftModal({ open: false, shift: null }); }}
+        >
+          <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-[#e2dfd7] overflow-hidden animate-scale-in">
+            <div className="bg-[#1E2D4E] p-5 text-white flex items-center justify-between border-b border-[#C9952A]/30">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-[#C9952A] text-slate-900 flex items-center justify-center font-black shadow-md">
+                  <Clock className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-sm sm:text-base leading-tight">Edit Work Shift</h3>
+                  <p className="text-[11px] text-[#C9952A] font-semibold mt-0.5">{editShiftModal.shift.shift_code}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditShiftModal({ open: false, shift: null })}
+                className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditShift} className="p-6 space-y-4 text-xs">
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-black uppercase tracking-wider text-[#1E2D4E]">
+                  Shift Code *
+                </label>
+                <input
+                  type="text"
+                  value={editShiftForm.shiftCode}
+                  onChange={(e) => setEditShiftForm({ ...editShiftForm, shiftCode: e.target.value.toUpperCase() })}
+                  className="w-full text-xs font-mono font-bold px-4 py-2.5 rounded-xl border border-[#e2dfd7] bg-[#F9F7F4] text-[#1E2D4E] uppercase"
+                  required
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-black uppercase tracking-wider text-[#1E2D4E]">
+                  Shift Timings * (e.g. 10:00 to 21:00)
+                </label>
+                <input
+                  type="text"
+                  value={editShiftForm.shiftTimings}
+                  onChange={(e) => setEditShiftForm({ ...editShiftForm, shiftTimings: e.target.value })}
+                  className="w-full text-xs font-mono font-semibold px-4 py-2.5 rounded-xl border border-[#e2dfd7] bg-[#F9F7F4] text-[#1E2D4E]"
+                  required
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-black uppercase tracking-wider text-[#1E2D4E]">
+                  Shift Name / Department
+                </label>
+                <input
+                  type="text"
+                  value={editShiftForm.shiftName}
+                  onChange={(e) => setEditShiftForm({ ...editShiftForm, shiftName: e.target.value })}
+                  className="w-full text-xs font-semibold px-4 py-2.5 rounded-xl border border-[#e2dfd7] bg-[#F9F7F4] text-[#1E2D4E]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-black uppercase tracking-wider text-[#1E2D4E]">
+                  Description / Notes
+                </label>
+                <textarea
+                  rows={2}
+                  value={editShiftForm.description}
+                  onChange={(e) => setEditShiftForm({ ...editShiftForm, description: e.target.value })}
+                  className="w-full text-xs font-medium p-3 rounded-xl border border-[#e2dfd7] bg-[#F9F7F4] text-[#1E2D4E]"
+                />
+              </div>
+
+              <div className="flex items-center gap-2 pt-1">
+                <input
+                  type="checkbox"
+                  id="shiftActiveCheck"
+                  checked={editShiftForm.active}
+                  onChange={(e) => setEditShiftForm({ ...editShiftForm, active: e.target.checked })}
+                  className="w-4 h-4 rounded text-[#1E2D4E]"
+                />
+                <label htmlFor="shiftActiveCheck" className="text-xs font-bold text-[#1E2D4E] cursor-pointer">
+                  Shift is Active and Available for Assignment
+                </label>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#e2dfd7]">
+                <button
+                  type="button"
+                  onClick={() => setEditShiftModal({ open: false, shift: null })}
+                  className="px-4 py-2.5 rounded-xl border border-[#e2dfd7] text-xs font-bold text-[#555] hover:bg-[#F9F7F4] transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn-primary text-xs flex items-center gap-1.5 shadow-md cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Save Changes</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* ── Reset Password Modal ── */}
       {resetModalOpen && resetTargetUser && (

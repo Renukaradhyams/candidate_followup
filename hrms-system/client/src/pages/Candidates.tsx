@@ -1027,10 +1027,37 @@ export default function CandidatesPage() {
               {/* Tab 1: Profile Overview */}
               {(drawerTab === 'overview' || (drawerTab as string) === 'profile') && (
                 <div className="space-y-4 animate-fade-in">
+                  {/* Tracked Employee Number Update Banner */}
+                  {drawerCandidate.previousAppNo && (
+                    <div className="p-3.5 rounded-2xl bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50 border border-amber-200 text-amber-950 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-900 flex items-center justify-center font-black text-sm shrink-0">
+                          ⇄
+                        </div>
+                        <div>
+                          <div className="font-extrabold text-xs text-[#1E2D4E]">Employee Number Updated &amp; Tracked</div>
+                          <div className="text-[11px] text-[#666666] mt-0.5">
+                            Old Number: <strong className="font-mono text-amber-900 bg-white/70 px-1.5 py-0.5 rounded border border-amber-200">{drawerCandidate.previousAppNo}</strong> &rarr; New Active Number: <strong className="font-mono text-[#1E2D4E] bg-white/70 px-1.5 py-0.5 rounded border border-[#1E2D4E]/20">{drawerCandidate.appNo}</strong>
+                          </div>
+                        </div>
+                      </div>
+                      <span className="text-[10px] font-black uppercase tracking-wider bg-amber-200/70 text-amber-900 px-2.5 py-1 rounded-full whitespace-nowrap">
+                        Tracked History
+                      </span>
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div className="p-4 rounded-2xl bg-white border border-[#e2dfd7] shadow-xs space-y-1">
-                      <span className="text-[10px] uppercase font-black text-[#777777]">Application No</span>
+                      <span className="text-[10px] uppercase font-black text-[#777777]">Application / Employee No</span>
                       <div className="text-base font-mono font-black text-[#1E2D4E]">{drawerCandidate.appNo}</div>
+                      {drawerCandidate.previousAppNo && (
+                        <div className="mt-1">
+                          <span className="text-[10px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200 inline-block font-mono">
+                            Prev: {drawerCandidate.previousAppNo}
+                          </span>
+                        </div>
+                      )}
                     </div>
                     <div className="p-4 rounded-2xl bg-white border border-[#e2dfd7] shadow-xs space-y-1">
                       <span className="text-[10px] uppercase font-black text-[#777777]">Position Applied</span>
@@ -1048,6 +1075,10 @@ export default function CandidatesPage() {
                       <span>Primary Contact &amp; Application Meta</span>
                     </h4>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div><span className="text-[#777777]">Employee / App No:</span> <span className="font-extrabold text-[#1E2D4E] font-mono ml-1">{drawerCandidate.appNo}</span></div>
+                      {drawerCandidate.previousAppNo && (
+                        <div><span className="text-[#777777]">Previous Employee No:</span> <span className="font-extrabold text-amber-800 font-mono ml-1 px-1.5 py-0.5 bg-amber-50 rounded border border-amber-200">{drawerCandidate.previousAppNo}</span></div>
+                      )}
                       <div><span className="text-[#777777]">Mobile Phone:</span> <span className="font-extrabold text-[#1E2D4E] font-mono ml-1">{drawerCandidate.phone}</span></div>
                       <div><span className="text-[#777777]">Email Address:</span> <span className="font-extrabold text-[#1E2D4E] ml-1">{drawerCandidate.email || '—'}</span></div>
                       <div><span className="text-[#777777]">Application Date:</span> <span className="font-bold text-[#1E2D4E] ml-1">{drawerCandidate.date}</span></div>

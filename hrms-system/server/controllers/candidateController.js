@@ -346,6 +346,8 @@ class CandidateController {
         return {
           id: r.id,
           appNo: r.app_no,
+          previousAppNo: r.previous_app_no || '',
+          assignedShift: r.assigned_shift || '',
           name: r.name,
           initials,
           color: colors[colorIndex],
