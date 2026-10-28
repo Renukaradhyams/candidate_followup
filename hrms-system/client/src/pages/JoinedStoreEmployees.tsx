@@ -376,6 +376,172 @@ export default function JoinedStoreEmployeesPage() {
     XLSX.writeFile(wb, "Sample_Joined_Store_Import.xlsx");
   };
 
+  const handleExportExcel = () => {
+    const listToExport = filtered && filtered.length > 0 ? filtered : employees;
+    if (!listToExport || listToExport.length === 0) {
+      showToast('No store employee records available to export', 'error');
+      return;
+    }
+
+    // Sheet 1: Primary Details (Emp No, Religion, Caste, Category, Name, Blood Group)
+    const sheet1Rows = listToExport.map(emp => {
+      const religion = emp.religion || (emp.religionCaste ? emp.religionCaste.split('/')[0]?.trim() : '') || '';
+      let rawCaste = emp.caste || (emp.religionCaste && emp.religionCaste.includes('/') ? emp.religionCaste.split('/')[1]?.trim() : '') || emp.religionCaste || '';
+      let category = emp.category || emp.casteCategory || '';
+      let caste = rawCaste;
+
+      if (rawCaste && rawCaste.includes('/')) {
+        const parts = rawCaste.split('/').map((s: string) => s.trim());
+        caste = parts[0] || rawCaste;
+        if (!category && parts[1]) category = parts[1];
+      }
+      if (!category) {
+        category = rawCaste;
+      }
+
+      return {
+        'Emp No': emp.appNo || emp.employeeCode || emp.app_no || '',
+        'Religion': religion,
+        'Caste': caste,
+        'Category': category,
+        'Name': formatName(emp.name || ''),
+        'Blood Group': emp.bloodGroup || emp.blood_group || ''
+      };
+    });
+
+    // Sheet 2: All Remaining Data
+    const sheet2Rows = listToExport.map(emp => {
+      const sal = parseSalaryAndIncentive(emp.salary);
+      const languages = Array.isArray(emp.languagesKnown)
+        ? emp.languagesKnown.join(', ')
+        : (emp.languagesKnown || '');
+      const referrer = emp.referrer
+        ? (emp.referrerEmpNo ? `${emp.referrer} (${emp.referrerEmpNo})` : emp.referrer)
+        : '';
+      const dob = emp.dob ? String(emp.dob).split('T')[0] : '';
+      const doj = emp.offeredDoj || emp.estDoj || emp.actualDoj || '';
+
+      return {
+        'Emp No': emp.appNo || emp.employeeCode || emp.app_no || '',
+        'Employee Name': formatName(emp.name || ''),
+        'Phone Number': emp.phone || '',
+        'Email Address': emp.email || '',
+        'Gender': emp.gender || '',
+        'Date of Birth (DOB)': dob,
+        'Designation Role': emp.desig || emp.designation || '',
+        'Allocated Department': emp.department || '',
+        'Allocated Section': emp.section || '',
+        'Branch Location': emp.branch || 'Main Branch (The Textile Mall)',
+        'Reporting Manager': emp.reportingManager || emp.reporting_manager || '',
+        'Employee Status': emp.status || 'Successfully Joined Store',
+        'Date of Joining (DOJ)': doj,
+        'Offered Base Salary (₹)': sal.base ? sal.base : (sal.rawBase || ''),
+        'Offered Monthly Incentive (₹)': sal.incentive ? sal.incentive : (sal.rawIncentive || ''),
+        'Total Monthly Package (₹)': sal.total ? sal.total : '',
+        'Expected Salary (₹)': emp.expectedSalary || '',
+        'Previous Salary (₹)': emp.previousSalary || emp.currentSalary || '',
+        'Aadhaar Number': emp.aadhaarNumber || emp.aadhaar_number || '',
+        'PAN Number': emp.panNumber || '',
+        'Marital Status': emp.maritalStatus || '',
+        'Father Details': emp.fatherDetails || '',
+        'Mother Details': emp.motherDetails || '',
+        'Emergency Contact Person': emp.emergencyContact || '',
+        'Emergency Contact Phone': emp.emergencyPhone || '',
+        'Residential Address': emp.address || '',
+        'City / State': emp.cityState || '',
+        'Permanent Address': emp.permanentAddress || '',
+        'Highest Qualification': emp.qualification || '',
+        'Total Work Experience': emp.experience || '',
+        'Retail Experience': emp.retailExperience || '',
+        'Previous Company / Store': emp.previousCompany || '',
+        'Previous Designation': emp.previousDesignation || '',
+        'Notice Period': emp.noticePeriod || '',
+        'Bank Name': emp.bankName || '',
+        'Bank Account Number': emp.bankAccountNo || '',
+        'Bank IFSC Code': emp.bankIfsc || '',
+        'UAN / PF Number': emp.uanNumber || '',
+        'ESI Number': emp.esiNumber || '',
+        'Languages Known': languages,
+        'Recruitment Source': emp.source || '',
+        'Referrer': referrer,
+        'Assigned Shift': emp.assignedShift || '',
+        'greytHR Ready': emp.greythrReady ? 'Yes' : 'No',
+        'greytHR Synced': emp.greythrSynced ? 'Yes' : 'No',
+        'HR Remarks / Notes': emp.remarks || ''
+      };
+    });
+
+    const wb = XLSX.utils.book_new();
+
+    // Sheet 1: Primary Details
+    const ws1 = XLSX.utils.json_to_sheet(sheet1Rows);
+    ws1['!cols'] = [
+      { wch: 15 }, // Emp No
+      { wch: 18 }, // Religion
+      { wch: 18 }, // Caste
+      { wch: 18 }, // Category
+      { wch: 28 }, // Name
+      { wch: 15 }  // Blood Group
+    ];
+    XLSX.utils.book_append_sheet(wb, ws1, 'Primary Details');
+
+    // Sheet 2: Remaining Data
+    const ws2 = XLSX.utils.json_to_sheet(sheet2Rows);
+    ws2['!cols'] = [
+      { wch: 15 }, // Emp No
+      { wch: 28 }, // Employee Name
+      { wch: 16 }, // Phone Number
+      { wch: 28 }, // Email Address
+      { wch: 12 }, // Gender
+      { wch: 15 }, // Date of Birth (DOB)
+      { wch: 22 }, // Designation Role
+      { wch: 22 }, // Allocated Department
+      { wch: 22 }, // Allocated Section
+      { wch: 25 }, // Branch Location
+      { wch: 22 }, // Reporting Manager
+      { wch: 25 }, // Employee Status
+      { wch: 16 }, // Date of Joining (DOJ)
+      { wch: 22 }, // Offered Base Salary (₹)
+      { wch: 24 }, // Offered Monthly Incentive (₹)
+      { wch: 22 }, // Total Monthly Package (₹)
+      { wch: 18 }, // Expected Salary (₹)
+      { wch: 18 }, // Previous Salary (₹)
+      { wch: 18 }, // Aadhaar Number
+      { wch: 15 }, // PAN Number
+      { wch: 15 }, // Marital Status
+      { wch: 25 }, // Father Details
+      { wch: 25 }, // Mother Details
+      { wch: 24 }, // Emergency Contact Person
+      { wch: 22 }, // Emergency Contact Phone
+      { wch: 35 }, // Residential Address
+      { wch: 20 }, // City / State
+      { wch: 35 }, // Permanent Address
+      { wch: 22 }, // Highest Qualification
+      { wch: 22 }, // Total Work Experience
+      { wch: 25 }, // Retail Experience
+      { wch: 25 }, // Previous Company / Store
+      { wch: 25 }, // Previous Designation
+      { wch: 15 }, // Notice Period
+      { wch: 22 }, // Bank Name
+      { wch: 22 }, // Bank Account Number
+      { wch: 16 }, // Bank IFSC Code
+      { wch: 18 }, // UAN / PF Number
+      { wch: 16 }, // ESI Number
+      { wch: 25 }, // Languages Known
+      { wch: 18 }, // Recruitment Source
+      { wch: 25 }, // Referrer
+      { wch: 16 }, // Assigned Shift
+      { wch: 15 }, // greytHR Ready
+      { wch: 15 }, // greytHR Synced
+      { wch: 35 }  // HR Remarks / Notes
+    ];
+    XLSX.utils.book_append_sheet(wb, ws2, 'Remaining Data');
+
+    const fileName = `Joined_Store_Employees_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    XLSX.writeFile(wb, fileName);
+    showToast(`Exported ${listToExport.length} store employee records in 2 sheets! 🚀`, 'success');
+  };
+
   const handleQuickStatusChange = async (appNo: string, newStatus: string) => {
     try {
       await API.updateCandidate(appNo, { status: newStatus });
@@ -509,7 +675,20 @@ export default function JoinedStoreEmployeesPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
-              <div className="flex gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={handleExportExcel}
+                  className="px-3.5 py-1.5 rounded-xl bg-emerald-700 text-white text-xs font-extrabold hover:bg-emerald-800 transition-all flex items-center gap-1.5 shadow-sm active:scale-95"
+                  title="Export Joined Store Employees to Excel (Sheet 1: Primary Details, Sheet 2: Remaining Data)"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-200" />
+                  <span>Export Excel</span>
+                  {filtered.length > 0 && (
+                    <span className="bg-emerald-900/60 px-1.5 py-0.5 rounded-md text-[10px] text-emerald-100 font-mono font-bold">
+                      {filtered.length}
+                    </span>
+                  )}
+                </button>
                 <button
                   onClick={handleDownloadSample}
                   className="px-3 py-1.5 rounded-xl border border-[#e2dfd7] bg-white text-xs font-bold text-[#1E2D4E] hover:bg-[#F9F7F4] flex items-center gap-1.5 shadow-xs"
